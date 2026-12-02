@@ -3,6 +3,7 @@ package helloworldapp.durability;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowFailedException;
 import io.temporal.client.WorkflowOptions;
+import io.temporal.client.WorkflowStub;
 import io.temporal.failure.ApplicationFailure;
 import io.temporal.testing.TestWorkflowEnvironment;
 import io.temporal.worker.Worker;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -104,6 +106,47 @@ class DurableOrderStatusCheckerTest {
         assertEquals(
                 new DurableOrderStatusChecker.Report("Ended TERMINATED: operator stopped it", Optional.empty()),
                 checker.check(workflowId));
+    }
+
+    @Test
+    void reportsWhyCanceledOrderWasCanceled() throws InterruptedException {
+        String workflowId = "canceled-" + System.nanoTime();
+        activities.blockValidation();
+        DurableOrderWorkflow workflow = newOrder(workflowId);
+        WorkflowClient.start(workflow::fulfillOrder, "ORDER-5b");
+        activities.awaitValidationStarted();
+        WorkflowStub typedStub = WorkflowStub.fromTyped(workflow);
+        typedStub.cancel();
+        // Cancellation is delivered on the workflow's next task, not synchronously with the
+        // request above, so wait for the run to actually close before checking its outcome.
+        assertThrows(WorkflowFailedException.class, () -> typedStub.getResult(String.class));
+
+        DurableOrderStatusChecker.Report report = checker.check(workflowId);
+
+        assertTrue(report.status().startsWith("Ended CANCELED: "), report.status());
+        assertTrue(report.result().isEmpty());
+    }
+
+    @Test
+    void reportsTimedOutOrder() {
+        String workflowId = "timed-out-" + System.nanoTime();
+        DurableOrderWorkflow workflow =
+                client.newWorkflowStub(
+                        DurableOrderWorkflow.class,
+                        WorkflowOptions.newBuilder()
+                                .setWorkflowId(workflowId)
+                                .setTaskQueue(TASK_QUEUE)
+                                // Shorter than the workflow's own ~32s of durable sleeps between
+                                // steps, so the time-skipping test environment reaches this timeout
+                                // before the order would otherwise finish.
+                                .setWorkflowExecutionTimeout(Duration.ofSeconds(1))
+                                .build());
+        assertThrows(WorkflowFailedException.class, () -> workflow.fulfillOrder("ORDER-7"));
+
+        DurableOrderStatusChecker.Report report = checker.check(workflowId);
+
+        assertTrue(report.status().startsWith("Ended TIMED_OUT: "), report.status());
+        assertTrue(report.result().isEmpty());
     }
 
     @Test

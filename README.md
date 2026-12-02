@@ -62,3 +62,23 @@ proves that Worker can deterministically reconstruct the entire execution from h
 mvn test -Dtest=DurableOrderWorkflowDestructionTest
 ```
 
+## Test coverage
+
+`mvn test` runs with JaCoCo attached and writes an HTML report to
+`target/site/jacoco/index.html` (open it in a browser after running the tests).
+
+The business logic -- the two Workflow implementations, both sets of Activity implementations,
+and `DurableOrderStatusChecker` -- is at 95%+ instruction/line coverage and 100% method coverage.
+The CLI entry points (`HelloWorldWorker`, `InitiateHelloWorld`, `DurableOrderWorker`,
+`InitiateDurableOrder`, `CheckDurableOrderStatus`) are excluded from the report: each just wires a
+real `WorkflowServiceStubs` to a live Temporal Server, which a unit test doesn't have, and the
+logic they call is already covered directly.
+
+The few lines still showing as uncovered in `DurableOrderStatusChecker` are intentionally so: the
+`default` arm of its status switch only runs for a workflow status value
+(`WORKFLOW_EXECUTION_STATUS_UNSPECIFIED` or a `CONTINUED_AS_NEW` execution, which nothing in this
+codebase produces) that a real `describe()` call never returns for the workflows here, and the
+"no failure recorded" fallback in `failureReason` only runs if `getResult()` returns normally for
+an execution already known to have failed, been canceled, timed out, or been terminated -- which
+it can't. Both are defensive code, not reachable behavior.
+

@@ -55,6 +55,33 @@ lives in the Temporal Server's history, not in any Worker's memory.
   registered) and asserts that Worker can deterministically reconstruct the whole execution via
   `Worker.replayWorkflowExecution`, using nothing but that history.
 
+## Test Coverage
+
+`mvn test` runs with the `jacoco-maven-plugin` attached (`prepare-agent` + `report`, both bound
+to the `test` phase) and writes an HTML/CSV report to `target/site/jacoco/`. Read
+`target/site/jacoco/jacoco.csv` for per-class numbers, or the HTML report for line-by-line
+detail.
+
+The CLI entry points (`HelloWorldWorker`, `InitiateHelloWorld`, `DurableOrderWorker`,
+`InitiateDurableOrder`, `CheckDurableOrderStatus`) are excluded from the report via
+`<excludes>` in the `report` execution's `<configuration>` -- each just wires a real
+`WorkflowServiceStubs` to a live Temporal Server that a unit test doesn't have, and the logic
+they call is unit-tested directly (`DurableOrderStatusChecker` for `CheckDurableOrderStatus`;
+the Workflow/Activity implementations for the rest). Everything else -- both Workflow
+implementations, both Activity implementations, and `DurableOrderStatusChecker` -- sits at 95%+
+instruction/line coverage and 100% method coverage.
+
+The remaining uncovered lines are in `DurableOrderStatusChecker` and are deliberately left that
+way rather than forced: the `default` arm of its `WorkflowExecutionStatus` switch only runs for
+`UNSPECIFIED` or a continued-as-new execution, neither of which any workflow here produces, and
+`failureReason`'s "no failure recorded" fallback only runs if `getResult()` returns normally for
+an execution the switch has already established failed/was canceled/timed out/was terminated --
+which cannot happen. Don't add a test (or, worse, change production code) just to paint these
+green; if a future change makes either path reachable, cover it then.
+
+When adding a Workflow or Activity implementation, add tests for it in the same pass so coverage
+doesn't regress -- there's no CI enforcing a threshold, so this is the only check.
+
 ## Dependency CVE Overrides
 
 The Temporal SDK pins Jackson, Micrometer and Guava (and `temporal-testing` pins json-smart via

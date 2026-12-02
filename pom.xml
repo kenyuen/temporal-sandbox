@@ -166,6 +166,11 @@
                     <artifactId>exec-maven-plugin</artifactId>
                     <version>3.6.4</version>
                 </plugin>
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>0.8.12</version>
+                </plugin>
             </plugins>
         </pluginManagement>
         <plugins>
@@ -231,6 +236,42 @@
                             <systemPropertyVariables>
                                 <expectedJacksonVersion>${jackson.payload-fixture.version}</expectedJacksonVersion>
                             </systemPropertyVariables>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <!-- Bound to test, not verify, so `mvn test` alone produces the report. -->
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                        <configuration>
+                            <excludes>
+                                <!-- Thin CLI entry points: each just wires a real WorkflowServiceStubs
+                                     and either starts a Worker that polls forever or starts/queries a
+                                     Workflow against a live server. There's no server in a unit test,
+                                     and the logic they call (workflow/activity implementations, and
+                                     DurableOrderStatusChecker for CheckDurableOrderStatus) is already
+                                     covered directly. Exercising these main() methods meaningfully
+                                     needs a real Temporal server; see scripts/demonstrate-durability.sh. -->
+                                <exclude>helloworldapp/HelloWorldWorker.class</exclude>
+                                <exclude>helloworldapp/InitiateHelloWorld.class</exclude>
+                                <exclude>helloworldapp/durability/DurableOrderWorker.class</exclude>
+                                <exclude>helloworldapp/durability/InitiateDurableOrder.class</exclude>
+                                <exclude>helloworldapp/durability/CheckDurableOrderStatus.class</exclude>
+                            </excludes>
                         </configuration>
                     </execution>
                 </executions>

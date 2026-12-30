@@ -5,6 +5,7 @@ import io.temporal.api.enums.v1.WorkflowExecutionStatus;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowExecutionDescription;
 import io.temporal.client.WorkflowFailedException;
+import io.temporal.client.WorkflowTargetOptions;
 import io.temporal.client.WorkflowStub;
 import io.temporal.failure.TemporalFailure;
 
@@ -50,7 +51,10 @@ public class DurableOrderStatusChecker {
         // Pinned to the described run, so a newer run reusing this Workflow Id can't answer in
         // its place.
         WorkflowExecution execution = description.getExecution();
-        WorkflowStub run = client.newUntypedWorkflowStub(execution, Optional.empty());
+        WorkflowTargetOptions target = WorkflowTargetOptions.newBuilder()
+                .setWorkflowExecution(execution)
+                .build();
+        WorkflowStub run = client.newUntypedWorkflowStub(target);
 
         WorkflowExecutionStatus status = description.getStatus();
         return switch (status) {

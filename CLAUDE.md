@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a Temporal Java SDK sandbox application demonstrating basic workflow and activity patterns. The project uses Java 21, Maven, and Temporal SDK 1.40.0 (set by the `temporal.version` property in `pom.xml`).
+This is a Temporal Java SDK sandbox application demonstrating basic workflow and activity patterns. The project uses Java 25, Maven, and Temporal SDK 1.40.0 (set by the `temporal.version` property in `pom.xml`).
 
 ## Build and Test Commands
 
-The build requires Maven 3.6.3+ and Java 21+; `maven-enforcer-plugin` fails it early otherwise.
+The build requires Maven 3.6.3+ and Java 25+; `maven-enforcer-plugin` fails it early otherwise.
 
 ```bash
 # Build the project

@@ -9,7 +9,7 @@ This is a simple Java application that demonstrates the basic features of Tempor
 
 ## Prerequisites
 
-*   Java 17 or later
+*   Java 25 or later
 *   Maven 3.6.3 or later
 *   Temporal CLI installed on your machine. Follow the [Install the Temporal CLI](https://docs.temporal.io/cli) instructions to install it.
 *   A running Temporal Server instance. You can use [Temporal CLI](https://docs.temporal.io/cli) to run a local development server: `temporal server start-dev`
@@ -81,4 +81,3 @@ codebase produces) that a real `describe()` call never returns for the workflows
 "no failure recorded" fallback in `failureReason` only runs if `getResult()` returns normally for
 an execution already known to have failed, been canceled, timed out, or been terminated -- which
 it can't. Both are defensive code, not reachable behavior.
-

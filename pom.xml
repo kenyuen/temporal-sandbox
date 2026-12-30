@@ -15,6 +15,10 @@
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <temporal.version>1.40.0</temporal.version>
+        <!-- Temporal's gRPC dependency pins protobuf 3.25.8, which triggers a terminal
+             sun.misc.Unsafe deprecation warning on JDK 25. Verified with the workflow tests. -->
+        <protobuf.override.version>4.37.1</protobuf.override.version>
+        <mockito.version>5.24.0</mockito.version>
         <!-- temporal-testing 1.40.0 is built against JUnit 5.9; its TestWorkflowExtension running
              on JUnit 6 is checked by TestWorkflowExtensionCompatibilityTest. -->
         <junit.version>6.1.3</junit.version>
@@ -80,6 +84,11 @@
                 <artifactId>guava</artifactId>
                 <version>${guava.override.version}</version>
             </dependency>
+            <dependency>
+                <groupId>com.google.protobuf</groupId>
+                <artifactId>protobuf-java</artifactId>
+                <version>${protobuf.override.version}</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
@@ -119,7 +128,7 @@
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
-            <version>5.24.0</version>
+            <version>${mockito.version}</version>
             <scope>test</scope>
         </dependency>
 
@@ -201,6 +210,9 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.6.1</version>
+                <configuration>
+                    <argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+                </configuration>
                 <executions>
                     <!-- Re-runs PayloadConverterCompatibilityTest on the Jackson that wrote existing
                          histories, proving its JSON fixture is what that version really produces. -->

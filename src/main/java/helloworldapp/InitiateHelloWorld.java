@@ -2,7 +2,6 @@ package helloworldapp;
 
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowOptions;
-import io.temporal.client.WorkflowStub;
 import io.temporal.serviceclient.WorkflowServiceStubs;
 
 public class InitiateHelloWorld {
@@ -37,7 +36,7 @@ public class InitiateHelloWorld {
          */
         String greeting = workflow.getGreeting("World");
 
-        String workflowId = WorkflowStub.fromTyped(workflow).getExecution().getWorkflowId();
+        String workflowId = WORKFLOW_ID;
         // Display workflow execution results
         System.out.println(workflowId + " " + greeting);
         System.exit(0);

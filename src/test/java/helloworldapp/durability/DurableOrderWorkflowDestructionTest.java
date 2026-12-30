@@ -11,6 +11,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -113,9 +114,15 @@ class DurableOrderWorkflowDestructionTest {
         assertEquals(1, sendConfirmationCalls.get());
 
         // Everything worker A knew is now gone; all that's left is what the server persisted.
-        WorkflowExecution execution = WorkflowStub.fromTyped(workflow).getExecution();
+        WorkflowExecution execution =
+                Objects.requireNonNull(
+                        WorkflowStub.fromTyped(workflow).getExecution(),
+                        "completed workflow execution should be available");
+        String workflowIdFromExecution =
+                Objects.requireNonNull(
+                        execution.getWorkflowId(), "workflow execution should have a workflow ID");
         WorkflowExecutionHistory history = testEnv.getWorkflowClient()
-                .fetchHistory(execution.getWorkflowId(), execution.getRunId());
+                .fetchHistory(workflowIdFromExecution, execution.getRunId());
 
         // Worker "process" B: a brand new WorkerFactory/Worker with no Activities registered and
         // no memory of order ORDER-1. It reconstructs the entire execution -- which steps ran,

@@ -16,7 +16,7 @@ public class HelloWorldWorkflowTest {
     @RegisterExtension
     public static final TestWorkflowExtension testWorkflowExtension =
             TestWorkflowExtension.newBuilder()
-                    .setWorkflowTypes(HelloWorldWorkflowImpl.class)
+                    .registerWorkflowImplementationTypes(HelloWorldWorkflowImpl.class)
                     .setDoNotStart(true)
                     .build();
 

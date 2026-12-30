@@ -15,7 +15,7 @@ class DurableOrderWorkflowTest {
     @RegisterExtension
     static final TestWorkflowExtension testWorkflowExtension =
             TestWorkflowExtension.newBuilder()
-                    .setWorkflowTypes(DurableOrderWorkflowImpl.class)
+                    .registerWorkflowImplementationTypes(DurableOrderWorkflowImpl.class)
                     .setDoNotStart(true)
                     .build();
 

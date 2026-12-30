@@ -1,83 +1,252 @@
-# Temporal Sandbox
+# Temporal Java SDK Sandbox
 
+A practical Java 25 sandbox for learning the [Temporal Java SDK](https://github.com/temporalio/java-sdk). It demonstrates the full Temporal execution model:
 
-This project is a sandbox for experimenting with the [Temporal Java SDK](https://github.com/temporalio/java-sdk).  It includes a simple application that demonstrates how to define and run Temporal workflows and activities using Java.
+- A client starts a Workflow through the Temporal Server.
+- A Worker polls a Task Queue and executes Workflow or Activity code.
+- The Server records Workflow events and results in durable history.
+- A new or replacement Worker can continue the same Workflow without restarting completed work.
 
-## Overview
+The project contains two examples:
 
-This is a simple Java application that demonstrates the basic features of Temporal for building reliable, long-running applications.  This is based on the [Getting Started guide for Java](https://learn.temporal.io/getting_started/java/dev_environment/).
+| Example | Purpose | Task Queue |
+| --- | --- | --- |
+| Hello World | Smallest Workflow-to-Activity round trip | `HelloWorldTaskQueue` |
+| Durable Order | Multi-step execution with queries and worker replacement | `DurableOrderTaskQueue` |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Clients["Java client processes"]
+        HC["InitiateHelloWorld"]
+        DC["InitiateDurableOrder"]
+        QC["CheckDurableOrderStatus"]
+    end
+
+    subgraph Hello["Hello World example"]
+        HW["HelloWorldWorker"]
+        W1["HelloWorldWorkflowImpl"]
+        A1["HelloWorldActivitiesImpl"]
+    end
+
+    subgraph Order["Durable order example"]
+        OW["DurableOrderWorker<br/>one or more JVM processes"]
+        W2["DurableOrderWorkflowImpl"]
+        A2["OrderActivitiesImpl"]
+    end
+
+    TS["Temporal Server"]
+    DB[(Persistent history<br/>and state)]
+    UI["Temporal Web UI"]
+
+    HC -->|gRPC: start HelloWorldWorkflow| TS
+    DC -->|gRPC: start DurableOrderWorkflow| TS
+    QC -->|gRPC: describe / query| TS
+
+    TS -->|Workflow Tasks| HW
+    HW --> W1
+    W1 -->|Activity Task| TS
+    TS -->|Activity Task| HW
+    HW --> A1
+    A1 -->|result| TS
+    TS -->|resume Workflow| HW
+    HW -->|result| TS
+
+    TS -->|Workflow and Activity Tasks| OW
+    OW --> W2
+    W2 -->|validate, reserve, charge,<br/>ship, confirm| TS
+    TS -->|dispatch Activity Tasks| OW
+    OW --> A2
+    A2 -->|completion| TS
+    TS -->|continue or replay<br/>after restarts| OW
+
+    TS <-->|durably persist events| DB
+    TS --- UI
+```
+
+### Execution principles
+
+- **Workflow code is orchestration.** It calls Activities and may use Workflow timers, queries, retries, and signals. It must remain deterministic.
+- **Activity code is where side effects belong.** Inventory, payment, shipping, logging, I/O, and external service calls belong in Activities.
+- **The Server owns execution state.** Worker JVM memory is transient; Workflow Events and completed Activity results are recorded by Temporal.
+- **Workers poll Task Queues.** The Hello World and durability examples use separate queues, as defined in `Shared`.
+- **Recovery is replay-based.** A replacement Worker reconstructs a Workflow by replaying recorded events; it does not resume Java objects from the crashed process.
+
+## Project layout
+
+```text
+src/main/java/helloworldapp/
+├── Shared.java                         Task Queue constants
+├── HelloWorldWorkflow.java             Workflow contract
+├── HelloWorldWorkflowImpl.java         Greeting orchestration
+├── HelloWorldActivities.java           Activity contract
+├── HelloWorldActivitiesImpl.java       Greeting implementation
+├── HelloWorldWorker.java               Registers and starts the Worker
+└── InitiateHelloWorld.java             Starts a synchronous example Workflow
+
+src/main/java/helloworldapp/durability/
+├── DurableOrderWorkflow.java           Workflow contract and status query
+├── DurableOrderWorkflowImpl.java       Five-step fulfillment orchestration
+├── OrderActivities.java                Side-effectful order operations
+├── OrderActivitiesImpl.java            Order operation implementations
+├── DurableOrderWorker.java             Registers the durability demo
+├── InitiateDurableOrder.java           Starts an asynchronous order
+└── CheckDurableOrderStatus.java        Queries status or reads the final result
+
+src/test/java/                            Workflow, replay, status, and dependency guards
+scripts/demonstrate-durability.sh         Automated live worker-kill demo
+```
 
 ## Prerequisites
 
-*   Java 25 or later
-*   Maven 3.6.3 or later
-*   Temporal CLI installed on your machine. Follow the [Install the Temporal CLI](https://docs.temporal.io/cli) instructions to install it.
-*   A running Temporal Server instance. You can use [Temporal CLI](https://docs.temporal.io/cli) to run a local development server: `temporal server start-dev`
-*  (Optional) Temporal Web UI to monitor workflow executions. If you started the Temporal Server with the `--ui-port` flag, you can access the Web UI at `http://localhost:<ui-port>`.
-*  (Optional) Docker, if you want to run the Temporal Server in a container instead of using the CLI.
+- Java 25 or later
+- Maven 3.6.3 or later
+- [Temporal CLI](https://docs.temporal.io/cli)
+- A local Temporal Server
 
-## Building
+Verify the tools:
 
-To build the project, run the following command:
+```bash
+java -version
+mvn -version
+temporal -v
+```
+
+## Build
 
 ```bash
 mvn clean install
 ```
 
-## Running
+The Maven Enforcer Plugin requires Java 25 and Maven 3.6.3 or later.
+
+## Run the Hello World example
+
+1. Start the local Temporal Server:
+
+   ```bash
+   temporal server start-dev --db-filename temporal-sandbox.db
+   ```
+
+   The development server typically exposes the Web UI at `http://localhost:8233`.
+
+2. Start the Hello World Worker in a second terminal:
+
+   ```bash
+   mvn exec:java -Dexec.mainClass="helloworldapp.HelloWorldWorker"
+   ```
+
+3. Start the Workflow in a third terminal:
+
+   ```bash
+   mvn exec:java -Dexec.mainClass="helloworldapp.InitiateHelloWorld"
+   ```
+
+The client prints a result such as `HelloWorldWorkflowID Hello World!`.
+
+## Run the durable order demo
+
+The live script starts an order, destroys the first Worker process with `kill -9`, starts a new Worker, and verifies that steps already completed are not repeated.
+
+Terminal 1:
+
 ```bash
-# Start the Temporal Server (if you haven't already)
 temporal server start-dev --db-filename temporal-sandbox.db
-
-# Start the worker
-mvn exec:java -Dexec.mainClass="helloworldapp.HelloWorldWorker"
-
-# Initiate a workflow execution (in a separate terminal)
-mvn exec:java -Dexec.mainClass="helloworldapp.InitiateHelloWorld"
 ```
 
-## Durability demo
-
-The `helloworldapp.durability` package contains a second, multi-step workflow
-(`DurableOrderWorkflow`) used to demonstrate Temporal's core durability guarantee: a Workflow
-Execution's progress lives in the Temporal Server's history, not in any Worker's memory, so a
-Worker process crashing mid-execution does not lose or restart the work already done.
-
-Run the live demo (requires a running Temporal Server, see above):
+Terminal 2:
 
 ```bash
 ./scripts/demonstrate-durability.sh
 ```
 
-It starts an order, lets it progress a couple of steps, kills the Worker process with `kill -9`,
-starts a brand new Worker process with no memory of the order, and shows that new process finish
-the order without redoing the steps that already completed.
+The script:
 
-An automated version of the same idea lives in
-`DurableOrderWorkflowDestructionTest`: it runs the order to completion, then hands the recorded
-history to a second Worker that has never seen the order and has no Activities registered, and
-proves that Worker can deterministically reconstruct the entire execution from history alone.
+1. Starts `DurableOrderWorker`.
+2. Starts a `DurableOrderWorkflow` execution.
+3. Waits until validation and inventory reservation complete.
+4. Kills the first Worker process.
+5. Starts a completely new Worker process.
+6. Continues payment, shipping, and confirmation.
+7. Verifies that the first Worker ran only steps 1-2 and the replacement ran only steps 3-5.
+
+You can also run the components manually:
+
+```bash
+# Start a durable Worker
+mvn exec:java -Dexec.mainClass="helloworldapp.durability.DurableOrderWorker"
+
+# Start an order asynchronously
+mvn exec:java \
+  -Dexec.mainClass="helloworldapp.durability.InitiateDurableOrder" \
+  -Dexec.args="ORDER-001"
+
+# Query or retrieve the order result
+mvn exec:java \
+  -Dexec.mainClass="helloworldapp.durability.CheckDurableOrderStatus" \
+  -Dexec.args="DurableOrder-ORDER-001"
+```
+
+The automated replay test provides a server-independent equivalent:
 
 ```bash
 mvn test -Dtest=DurableOrderWorkflowDestructionTest
 ```
 
-## Test coverage
+## Testing
 
-`mvn test` runs with JaCoCo attached and writes an HTML report to
-`target/site/jacoco/index.html` (open it in a browser after running the tests).
+Run the complete test suite:
 
-The business logic -- the two Workflow implementations, both sets of Activity implementations,
-and `DurableOrderStatusChecker` -- is at 95%+ instruction/line coverage and 100% method coverage.
-The CLI entry points (`HelloWorldWorker`, `InitiateHelloWorld`, `DurableOrderWorker`,
-`InitiateDurableOrder`, `CheckDurableOrderStatus`) are excluded from the report: each just wires a
-real `WorkflowServiceStubs` to a live Temporal Server, which a unit test doesn't have, and the
-logic they call is already covered directly.
+```bash
+mvn test
+```
 
-The few lines still showing as uncovered in `DurableOrderStatusChecker` are intentionally so: the
-`default` arm of its status switch only runs for a workflow status value
-(`WORKFLOW_EXECUTION_STATUS_UNSPECIFIED` or a `CONTINUED_AS_NEW` execution, which nothing in this
-codebase produces) that a real `describe()` call never returns for the workflows here, and the
-"no failure recorded" fallback in `failureReason` only runs if `getResult()` returns normally for
-an execution already known to have failed, been canceled, timed out, or been terminated -- which
-it can't. Both are defensive code, not reachable behavior.
+Run an individual test class or method:
+
+```bash
+mvn test -Dtest=HelloWorldWorkflowTest
+mvn test -Dtest=HelloWorldWorkflowTest#testIntegrationGetGreeting
+```
+
+The suite includes:
+
+- Workflow and Activity integration tests through `TestWorkflowExtension`
+- A Worker-crash/replay reconstruction test
+- Status and result handling tests
+- JUnit 6 compatibility checks for Temporal Testing
+- Payload, metrics, JSON, and Guava compatibility guards
+- Dependency pin guards for known CVEs
+
+## Coverage
+
+`mvn test` attaches JaCoCo and writes:
+
+- HTML: `target/site/jacoco/index.html`
+- CSV: `target/site/jacoco/jacoco.csv`
+
+The core Workflow implementations, Activity implementations, and `DurableOrderStatusChecker` are at 95%+ instruction/line coverage and 100% method coverage.
+
+Thin `main()` classes that require a live Temporal Server are excluded from JaCoCo:
+
+- `HelloWorldWorker`
+- `InitiateHelloWorld`
+- `DurableOrderWorker`
+- `InitiateDurableOrder`
+- `CheckDurableOrderStatus`
+
+Their surrounding logic is tested directly. Defensive status branches that are unreachable for these workflows are intentionally not forced to 100% coverage.
+
+## Dependency security
+
+The project uses Temporal Java SDK 1.40.0 and overrides selected transitive dependency pins in `pom.xml`:
+
+| Library | Purpose |
+| --- | --- |
+| Jackson | Payload serialization compatibility |
+| Micrometer | Metrics reporter compatibility |
+| json-smart | Safe JSON parsing |
+| Guava | Collection deserialization robustness |
+| Protobuf | JDK 25 compatibility |
+
+Compatibility tests verify that the overridden versions remain safe and compatible with Temporal. `CveOverrideGuardTest` also fails if an upstream Temporal pin becomes high enough that an override is stale or silently downgrades a newer dependency.
